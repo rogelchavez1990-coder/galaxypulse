@@ -1,0 +1,5 @@
+<resources>
+    <string name="app_name">GalaxyPulse</string>
+    <string name="channel_fota_name">Actualizaciones Samsung Galaxy</string>
+    <string name="channel_fota_desc">Notificaciones en tiempo real cuando aparece un nuevo firmware One UI o parche de seguridad.</string>
+</resources>

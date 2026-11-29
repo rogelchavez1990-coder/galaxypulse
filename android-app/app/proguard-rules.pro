@@ -1,0 +1,3 @@
+-keep class com.galaxypulse.app.shizuku.** { *; }
+-keep class rikka.shizuku.** { *; }
+-keep class com.galaxypulse.app.data.model.** { *; }
