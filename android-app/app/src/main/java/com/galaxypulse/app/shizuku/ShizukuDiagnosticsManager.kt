@@ -161,7 +161,7 @@ class ShizukuDiagnosticsManager(private val context: Context) {
 
         // 3. Almacenamiento UFS, zonas térmicas, tasa de refresco LTPO y wakelocks
         val ufsModel = cmd("cat /sys/block/sda/device/model 2>/dev/null || getprop ro.hardware.chipname")
-        val thermalSummary = cmd("dumpsys thermalservice | grep -E 'Temperature\{' | head -n 5")
+        val thermalSummary = cmd("dumpsys thermalservice | grep -E 'Temperature\\{' | head -n 5")
         val refreshRate = cmd("dumpsys SurfaceFlinger | grep -E 'refresh-rate|activeConfig' | head -n 3")
         val wakelocks = cmd("dumpsys power | grep -E 'Wake Locks: size=|PARTIAL_WAKE_LOCK' | head -n 5")
 

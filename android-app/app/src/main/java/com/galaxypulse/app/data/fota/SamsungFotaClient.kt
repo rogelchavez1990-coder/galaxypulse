@@ -37,7 +37,7 @@ class SamsungFotaClient {
             val latestFull = latestRegex.find(xml)?.groupValues?.get(1)?.trim() ?: ""
             val latestPda = latestFull.substringBefore("/").ifBlank { installedBuild }
 
-            val androidRegex = Regex("<latest[^>]*o=\"(\d+)\"")
+            val androidRegex = Regex("<latest[^>]*o=\"(\\d+)\"")
             val androidVer = androidRegex.find(xml)?.groupValues?.get(1) ?: "16"
 
             val testLatest = testXml?.let { latestRegex.find(it)?.groupValues?.get(1)?.substringBefore("/") }
