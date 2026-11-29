@@ -38,10 +38,8 @@ object NotificationHelper {
         )
 
         val summary = buildString {
-            append("Compilación ${info.latestBuild} (${info.oneUiVersion} • ${info.androidVersion})
-")
-            info.changelogHighlights.take(3).forEach { append("• $it
-") }
+            append("Compilación ${info.latestBuild} (${info.oneUiVersion} • ${info.androidVersion})\n")
+            info.changelogHighlights.take(3).forEach { append("• $it\n") }
         }.trim()
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
