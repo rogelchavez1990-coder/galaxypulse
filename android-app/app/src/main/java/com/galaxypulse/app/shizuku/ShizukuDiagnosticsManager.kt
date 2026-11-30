@@ -533,7 +533,7 @@ class ShizukuDiagnosticsManager(
             appendLine("Ciclos: ${h.batteryCycleCount} | Salud ASOC: ${h.batteryRealHealthAsoc}")
             appendLine("Capacidad: ${h.batteryChargeFullMah} / Diseño: ${h.batteryDesignCapacityMah}")
             appendLine("Carga negociada: ${h.chargingNegotiatedType} | Temp sysfs: ${h.batterySysfsTemp}")
-            appendLine("CPU: ${h.cpuClustersSummary.replace('\n', '; ')}")
+            appendLine("CPU: ${h.cpuClustersSummary.replace("\n", "; ")}")
             appendLine("GPU: ${h.gpuStatusSummary}")
             appendLine("UFS: ${h.ufsStorageModel} | /data: ${h.dataPartitionUsage}")
             appendLine("Memoria: ${h.zramSwapSummary}")
