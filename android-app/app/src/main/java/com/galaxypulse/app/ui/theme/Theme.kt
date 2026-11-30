@@ -4,8 +4,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 
-private val VibrantGalaxyColorScheme = darkColorScheme(
-    primary = ElectricViolet,
+private val GalaxyDarkColorScheme = darkColorScheme(
+    primary = SamsungBlue,
     onPrimary = TextPrimary,
     primaryContainer = DeepUltraViolet,
     secondary = NeonCyan,
@@ -24,7 +24,7 @@ private val VibrantGalaxyColorScheme = darkColorScheme(
 @Composable
 fun GalaxyPulseTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = VibrantGalaxyColorScheme,
+        colorScheme = GalaxyDarkColorScheme,
         typography = GalaxyTypography,
         content = content
     )

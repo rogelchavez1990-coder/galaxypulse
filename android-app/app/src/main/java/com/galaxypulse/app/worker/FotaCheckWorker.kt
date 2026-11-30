@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.galaxypulse.app.data.catalog.GalaxyCatalogRepository
 import com.galaxypulse.app.data.fota.SamsungFotaClient
 import java.util.concurrent.TimeUnit
 
@@ -19,8 +20,9 @@ class FotaCheckWorker(
 
     override suspend fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences("galaxypulse_prefs", Context.MODE_PRIVATE)
-        val model = prefs.getString("selected_model", Build.MODEL) ?: Build.MODEL
-        val csc = prefs.getString("selected_csc", "EUX") ?: "EUX"
+        val fallbackModel = GalaxyCatalogRepository.findByModelCode(Build.MODEL)
+        val model = prefs.getString("selected_model", fallbackModel.modelCode) ?: fallbackModel.modelCode
+        val csc = prefs.getString("selected_csc", fallbackModel.defaultCsc) ?: fallbackModel.defaultCsc
         val lastNotified = prefs.getString("last_notified_build", "") ?: ""
 
         val fota = SamsungFotaClient()

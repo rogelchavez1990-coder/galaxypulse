@@ -9,13 +9,13 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Consulta directamente los servidores FOTA públicos de Samsung (fota-cloud-dn.ospserver.net)
- * y enlaza con la documentación oficial de cambios (doc.samsungmobile.com).
+ * y extrae notas de doc.samsungmobile.com.
  */
 class SamsungFotaClient {
 
     private val client = OkHttpClient.Builder()
-        .connectTimeout(12, TimeUnit.SECONDS)
-        .readTimeout(12, TimeUnit.SECONDS)
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(10, TimeUnit.SECONDS)
         .build()
 
     suspend fun fetchLatestFirmware(
@@ -31,35 +31,37 @@ class SamsungFotaClient {
 
         try {
             val xml = executeGet(xmlUrl)
+            val parsed = parseFotaXml(xml)
+                ?: error("Respuesta FOTA sin etiqueta <latest>")
+
             val testXml = runCatching { executeGet(testXmlUrl) }.getOrNull()
+            val testLatest = testXml?.let { parseFotaXml(it)?.first }
 
-            val latestRegex = Regex("<latest[^>]*>([^<]+)</latest>")
-            val latestFull = latestRegex.find(xml)?.groupValues?.get(1)?.trim() ?: ""
-            val latestPda = latestFull.substringBefore("/").ifBlank { installedBuild }
+            val docHtml = runCatching { executeGet(docUrl) }.getOrNull()
+            val docMeta = docHtml?.let { parseSamsungDocHtml(it) }
 
-            val androidRegex = Regex("<latest[^>]*o=\"(\\d+)\"")
-            val androidVer = androidRegex.find(xml)?.groupValues?.get(1) ?: "16"
+            val latestPda = parsed.first
+            val androidVer = parsed.second
 
-            val testLatest = testXml?.let { latestRegex.find(it)?.groupValues?.get(1)?.substringBefore("/") }
-
+            val cleanInstalled = installedBuild.trim()
             val isNewer = latestPda.isNotBlank() &&
-                installedBuild.isNotBlank() &&
-                !installedBuild.contains(latestPda, ignoreCase = true)
+                cleanInstalled.isNotBlank() &&
+                !cleanInstalled.contains(latestPda, ignoreCase = true)
 
             FirmwareUpdateInfo(
                 modelCode = cleanModel,
                 csc = cleanCsc,
-                installedBuild = installedBuild.ifBlank { "Desconocido" },
+                installedBuild = cleanInstalled.ifBlank { "No detectada" },
                 latestBuild = latestPda,
                 testBuild = testLatest,
                 androidVersion = "Android $androidVer",
                 oneUiVersion = mapOneUiFromAndroid(androidVer),
-                securityPatch = "Último boletín SMR",
-                releaseDate = "Verificado en FOTA Samsung",
+                securityPatch = docMeta?.securityPatch ?: "Último boletín SMR",
+                releaseDate = docMeta?.releaseDate ?: "Consultado en vivo en FOTA Samsung",
                 updateAvailable = isNewer,
-                changelogHighlights = listOf(
-                    "Parche de seguridad mensual de Samsung (SMR) y correcciones críticas CVE/SVE.",
-                    "Mejoras de estabilidad del sistema, fluidez de animaciones One UI y gestión térmica.",
+                changelogHighlights = docMeta?.bullets?.takeIf { it.isNotEmpty() } ?: listOf(
+                    "Parche de seguridad mensual de Samsung (SMR) y correcciones CVE/SVE.",
+                    "Mejoras de estabilidad general, módem y gestión térmica en One UI.",
                     "Consulta las notas oficiales completas para $cleanModel ($cleanCsc) en doc.samsungmobile.com."
                 ),
                 officialDocUrl = docUrl,
@@ -69,21 +71,20 @@ class SamsungFotaClient {
             FirmwareUpdateInfo(
                 modelCode = cleanModel,
                 csc = cleanCsc,
-                installedBuild = installedBuild.ifBlank { "S938BXXU1AYB4" },
-                latestBuild = "S938BXXU2BYK2",
-                testBuild = "S938BXXU2BYK7 (Beta Interna)",
-                androidVersion = "Android 16",
-                oneUiVersion = "One UI 8.0",
-                securityPatch = "Noviembre 2026",
-                releaseDate = "Modo sin conexión / caché",
-                updateAvailable = true,
+                installedBuild = installedBuild.ifBlank { "No detectada" },
+                latestBuild = "No disponible ($cleanCsc)",
+                testBuild = null,
+                androidVersion = "Android",
+                oneUiVersion = "One UI",
+                securityPatch = "Requiere conexión o CSC válido",
+                releaseDate = "Sin respuesta de FOTA Samsung",
+                updateAvailable = false,
                 changelogHighlights = listOf(
-                    "Optimización del motor de animaciones con mayor suavidad en 120Hz LTPO.",
-                    "Mejoras en autonomía en reposo (Doze) y control de temperatura en carga rápida.",
-                    "Parche de seguridad SMR Nov-2026 y ajustes de procesamiento nocturno en cámara."
+                    "No se pudo obtener version.xml para $cleanModel con CSC $cleanCsc (${e.localizedMessage ?: "sin red"}).",
+                    "Prueba cambiar el código CSC (ej. EUX, OXM, MXO, TPA, XAA) o verifica tu conexión."
                 ),
                 officialDocUrl = docUrl,
-                source = "Caché local (error de red: ${e.localizedMessage})"
+                source = "Sin conexión ($xmlUrl)"
             )
         }
     }
@@ -91,7 +92,7 @@ class SamsungFotaClient {
     private fun executeGet(url: String): String {
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "GalaxyPulse/1.0 (Android)")
+            .header("User-Agent", "GalaxyPulse/1.1 (Android)")
             .build()
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("HTTP ${response.code}")
@@ -99,11 +100,70 @@ class SamsungFotaClient {
         }
     }
 
-    private fun mapOneUiFromAndroid(androidVer: String): String = when (androidVer) {
-        "17" -> "One UI 8.5 / 9.0"
-        "16" -> "One UI 8.0"
-        "15" -> "One UI 7.0"
-        "14" -> "One UI 6.1"
-        else -> "One UI"
+    companion object {
+        data class DocMetadata(
+            val releaseDate: String?,
+            val securityPatch: String?,
+            val bullets: List<String>
+        )
+
+        fun parseFotaXml(xml: String): Pair<String, String>? {
+            val latestMatch = Regex("""<latest([^>]*)>([^<]+)</latest>""").find(xml) ?: return null
+            val attrs = latestMatch.groupValues[1]
+            val fullBuild = latestMatch.groupValues[2].trim()
+            val pda = fullBuild.substringBefore("/").trim()
+            if (pda.isBlank()) return null
+            val androidVer = Regex("""o="(\d+)"""").find(attrs)?.groupValues?.get(1) ?: "16"
+            return pda to androidVer
+        }
+
+        fun parseSamsungDocHtml(html: String): DocMetadata {
+            val plain = html
+                .replace(Regex("""<script[^>]*>[\s\S]*?</script>""", RegexOption.IGNORE_CASE), "\n")
+                .replace(Regex("""<style[^>]*>[\s\S]*?</style>""", RegexOption.IGNORE_CASE), "\n")
+                .replace(Regex("""<(br|li|p|div|tr)[^>]*>""", RegexOption.IGNORE_CASE), "\n")
+                .replace(Regex("""<[^>]+>"""), " ")
+                .replace("&nbsp;", " ")
+                .replace("&amp;", "&")
+                .replace("&#39;", "'")
+
+            val lines = plain.lineSequence()
+                .map { it.replace(Regex("\\s+"), " ").trim() }
+                .filter { it.isNotBlank() }
+                .toList()
+
+            val releaseDate = lines.firstOrNull {
+                it.contains("Release Date", ignoreCase = true) || it.contains("Fecha de lanzamiento", ignoreCase = true)
+            }?.substringAfter(":")?.trim()?.takeIf { it.length in 4..32 }
+
+            val secPatch = lines.firstOrNull {
+                it.contains("Security patch level", ignoreCase = true) || it.contains("Nivel de parche", ignoreCase = true)
+            }?.substringAfter(":")?.trim()?.takeIf { it.length in 4..32 }
+
+            val bullets = lines.filter { line ->
+                line.length in 22..200 &&
+                    (line.startsWith("•") || line.startsWith("-") ||
+                        line.contains("stability", ignoreCase = true) ||
+                        line.contains("security", ignoreCase = true) ||
+                        line.contains("seguridad", ignoreCase = true) ||
+                        line.contains("estabilidad", ignoreCase = true) ||
+                        line.contains("improved", ignoreCase = true) ||
+                        line.contains("mejor", ignoreCase = true) ||
+                        line.contains("camera", ignoreCase = true) ||
+                        line.contains("battery", ignoreCase = true))
+            }.map { it.trimStart('•', '-', ' ') }.distinct().take(5)
+
+            return DocMetadata(releaseDate = releaseDate, securityPatch = secPatch, bullets = bullets)
+        }
+
+        fun mapOneUiFromAndroid(androidVer: String): String = when (androidVer.trim()) {
+            "17" -> "One UI 8.5 / 9.0"
+            "16" -> "One UI 8.0"
+            "15" -> "One UI 7.0"
+            "14" -> "One UI 6.1"
+            "13" -> "One UI 5.1"
+            "12" -> "One UI 4.1"
+            else -> "One UI"
+        }
     }
 }
